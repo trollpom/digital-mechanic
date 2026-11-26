@@ -1,0 +1,7 @@
+{
+  "name": "motormind-ai",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix web run build && .venv/bin/python -m scripts.run_local --host 0.0.0.0 --ml-port 18201 --toir-port 18202"
+  }
+}

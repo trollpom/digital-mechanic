@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+.vercel
+.venv
+input
+runtime
+var
+**/node_modules
+**/*.tsbuildinfo
+web/dist
+**/__pycache__
+.pytest_cache

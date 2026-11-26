@@ -1,0 +1,60 @@
+x-runtime: &runtime
+  image: motormind-ai:local
+  user: "${MOTORMIND_UID:-1000}:${MOTORMIND_GID:-1000}"
+  volumes:
+    - ./input:/app/input:ro
+  restart: unless-stopped
+  init: true
+
+services:
+  web:
+    <<: *runtime
+    build: .
+    volumes:
+      - ./input:/app/input:ro
+      - ${MOTORMIND_RUNTIME_DIR:-./runtime}:/app/runtime
+    environment:
+      MOCK_ML_URL: http://mock-ml:8001
+      MOCK_TOIR_URL: http://mock-toir:8002
+      MOCK_TIMEOUT: "${MOCK_TIMEOUT:-5}"
+      DEEPSEEK_API_KEY: "${DEEPSEEK_API_KEY:-}"
+      DEEPSEEK_MODEL: "${DEEPSEEK_MODEL:-deepseek-flash}"
+      DEEPSEEK_BASE_URL: "${DEEPSEEK_BASE_URL:-https://api.deepseek.com}"
+      DEEPSEEK_TIMEOUT: "${DEEPSEEK_TIMEOUT:-25}"
+      PUBLIC_PDF_ORIGIN: "${PUBLIC_PDF_ORIGIN:-}"
+      SECURE_COOKIES: "${SECURE_COOKIES:-false}"
+    command:
+      - sh
+      - -ec
+      - |
+        python -m app.ingest --manuals-dir input/manuals --index runtime/knowledge.sqlite3 --if-needed
+        exec python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:${MOTORMIND_PORT:-8000}:8000"
+    depends_on:
+      mock-ml:
+        condition: service_healthy
+      mock-toir:
+        condition: service_healthy
+
+  mock-ml:
+    <<: *runtime
+    pull_policy: never
+    working_dir: /app/input/_prepared
+    command: ["python", "-m", "uvicorn", "mock_ml.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8001/health', timeout=2)"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+
+  mock-toir:
+    <<: *runtime
+    pull_policy: never
+    working_dir: /app/input/_prepared
+    command: ["python", "-m", "uvicorn", "mock_toir.app:app", "--host", "0.0.0.0", "--port", "8002", "--workers", "1"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8002/health', timeout=2)"]
+      interval: 3s
+      timeout: 2s
+      retries: 10

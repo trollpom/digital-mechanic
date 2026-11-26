@@ -10,3 +10,8 @@ node_modules/
 .venv/
 __pycache__/
 *.pyc
+/runtime/
+/web/dist/
+.pytest_cache/
+/var/
+*.tsbuildinfo
