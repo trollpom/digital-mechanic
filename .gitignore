@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+/input/**
+!/input/**/
+!/input/**/.gitkeep
+/.vercel/
+node_modules/
+.next/
+.venv/
+__pycache__/
+*.pyc
