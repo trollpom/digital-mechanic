@@ -16,6 +16,8 @@ services:
     environment:
       MOCK_ML_URL: http://mock-ml:8001
       MOCK_TOIR_URL: http://mock-toir:8002
+      NO_PROXY: &internal_hosts "mock-ml,mock-toir,127.0.0.1,localhost"
+      no_proxy: *internal_hosts
       MOCK_TIMEOUT: "${MOCK_TIMEOUT:-5}"
       DEEPSEEK_API_KEY: "${DEEPSEEK_API_KEY:-}"
       DEEPSEEK_MODEL: "${DEEPSEEK_MODEL:-deepseek-flash}"
@@ -31,6 +33,12 @@ services:
         exec python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:${MOTORMIND_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from json import load; from urllib.request import urlopen; assert load(urlopen('http://127.0.0.1:8000/api/health', timeout=4))['status'] == 'ok'"]
+      start_period: 30s
+      interval: 5s
+      timeout: 5s
+      retries: 5
     depends_on:
       mock-ml:
         condition: service_healthy
