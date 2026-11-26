@@ -2,6 +2,7 @@ import asyncio
 import json
 
 import httpx
+import pytest
 
 from app.agent import Agent
 from app.deepseek import DeepSeek
@@ -102,12 +103,13 @@ def invoke(responses, *, intent="chat", diagnosis=None, can_draft=False, knowled
     return asyncio.run(run()), requests, executed, knowledge
 
 
-def test_native_diagnosis_and_verified_manual_evidence():
+@pytest.mark.parametrize("intent", ["diagnose", "chat"])
+def test_native_diagnosis_and_verified_manual_evidence(intent):
     result, requests, ml, kb = invoke([
         [tool("get_diagnosis"), tool("get_diagnosis")],
         [tool("search_manuals", {"query": "зазор выпускных клапанов"})],
         [tool("answer", {"claims": [{"kind": "check", "source_id": SOURCE_ID, "quote": SPECIFICATION}]})],
-    ], intent="diagnose")
+    ], intent=intent)
     assert ml == ["diagnose"]
     assert kb.queries == [("ЯМЗ-536", "зазор выпускных клапанов", 6)]
     assert result.mode == "agent"
@@ -119,6 +121,21 @@ def test_native_diagnosis_and_verified_manual_evidence():
         "provider": "deepseek", "model": "deepseek-flash", "step": "routing",
         "input_tokens": 1300, "output_tokens": 150, "cached_input_tokens": 400,
     }
+
+
+def test_prefetched_anomaly_goes_straight_to_manual_search():
+    result, requests, ml, _ = invoke([
+        [tool("search_manuals", {"query": "зазор выпускных клапанов"})],
+        [tool("answer", {"claims": [{"kind": "check", "source_id": SOURCE_ID, "quote": SPECIFICATION}]})],
+    ], intent="diagnose", diagnosis=DIAGNOSIS)
+    assert not ml
+    assert len(requests) == 2
+    assert all(
+        definition["function"]["name"] != "get_diagnosis"
+        for request in requests for definition in request["tools"]
+    )
+    assert result.trace == ["search_manuals", "answer"]
+    assert result.mode == "agent" and SPECIFICATION in result.text and "53%" in result.text
 
 
 def test_rejects_invented_number_untrusted_page_and_clipped_precision():
@@ -153,7 +170,7 @@ def test_bad_recording_stops_before_rag_even_if_model_proposes_search():
     result, requests, ml, kb = invoke([
         [tool("get_diagnosis"), tool("search_manuals", {"query": "зазоры"})],
     ], intent="diagnose", diagnosis={"status": "anomaly", "signal_quality": "bad"})
-    assert ml == ["diagnose"] and requests == [] and kb.queries == []
+    assert ml == [] and requests == [] and kb.queries == []
     assert "Повторите запись" in result.text
     assert result.sources == [] and result.draft is None
 
@@ -179,11 +196,12 @@ def test_draft_uses_a_relevant_documented_inspection():
 def test_draft_requires_a_relevant_supported_check():
     unrelated = {"action": "check", "subject": "давление масла",
                  "source_id": SOURCE_ID, "quote": UNRELATED}
+    mixed_quote = {**unrelated, "quote": f"{PROCEDURE} {UNRELATED}"}
     fake = {"action": "check", "subject": "зазор в приводе клапанов",
             "source_id": SOURCE_ID, "quote": "Проверить зазор в приводе клапанов контрольным омметром."}
     result, requests, _, _ = invoke([
         [tool("search_manuals", {"query": "проверка клапанного механизма"})],
-        [tool("prepare_draft", {"operations": [unrelated, fake], "spare_parts": []})],
+        [tool("prepare_draft", {"operations": [unrelated, mixed_quote, fake], "spare_parts": []})],
         [tool("answer", {"claims": []})],
     ], intent="draft", diagnosis=DIAGNOSIS, can_draft=True)
     assert result.mode == "no_evidence"

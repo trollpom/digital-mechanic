@@ -37,6 +37,8 @@ python -m scripts.run_local
 
 ```bash
 python -m scripts.prepare_inputs
+python -m app.ingest --if-needed
+python -m scripts.benchmark_knowledge
 python -m pytest -q input/_prepared/tests
 python -m pytest -q tests
 npm --prefix web run build
@@ -60,6 +62,8 @@ docker compose up -d --build
 Приложение слушает порт 8000 на loopback VM. HTTPS настраивается через reverse proxy VM. В HTTPS-окружении задайте `SECURE_COOKIES=true`. Каталог `runtime/` хранит поисковый индекс и SQLite приложения. Mock ТОиР работает с одним worker. После его рестарта внешняя нумерация начинается заново, а подтверждённые номера в журнале приложения сохраняются. История заявок привязана к браузерной сессии.
 
 При публикации интерфейса на Vercel используйте проект Vite с корнем `web` и внешним rewrite `/api/:path*` на `https://<адрес-VM>/api/:path*`. Задайте `PUBLIC_PDF_ORIGIN` на сервере равным HTTPS-адресу VM, чтобы PDF открывались напрямую с Range. Проверяйте все сценарии из браузера без входа в Vercel. Та же сборка доступна непосредственно на VM. [Внешние rewrites Vercel](https://vercel.com/docs/routing/rewrites)
+
+Перед сдачей выполните `python -m scripts.verify_stand --base-url "$STAND_URL" --with-model --submit-demo-ticket`. Проверка использует чистую сессию и проверяет публичный вход, каталог, четыре состояния диагностики, ответ DeepSeek с нормативом из руководства, открытие PDF и подтверждение одной заявки в Mock ТОиР. Без `--submit-demo-ticket` проверка не создаёт заявки. Без `--with-model` можно проверить запуск до подключения ключа.
 
 ## Состав и ограничения
 

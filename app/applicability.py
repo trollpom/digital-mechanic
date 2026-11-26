@@ -14,6 +14,9 @@ _COLUMNS = re.compile(r"\S[ \t]{3,}\S")
 _SCOPE = re.compile(r"\b(?:для|на|у)\s+двигател[а-я]*\s+(?=ЯМЗ|ЗМЗ)", re.IGNORECASE)
 _COLUMN_PREFIX = re.compile(r"\b(ЯМЗ|ЗМЗ)-\s*(?=[а-я]|$)", re.IGNORECASE)
 _COLUMN_NUMBER = re.compile(r"(?<!\w)\d{3,5}(?:[а-я]{1,2}\d{0,2})?(?:\.\d{1,2})?(?!\w)", re.IGNORECASE)
+_COLUMN_GAP = re.compile(r"[ \t]{3,}")
+_EXPLICIT_HEADER = re.compile(r"^(?:для двигателя\s+)?(?:ЯМЗ|ЗМЗ)", re.IGNORECASE)
+_NUMERIC_CELL = re.compile(r"[\d\s.,…°±+–‑-]+")
 
 
 def _models(text: str) -> set[str]:
@@ -44,6 +47,30 @@ def _column_models(block: str) -> set[str]:
         if len(families) > 1 and len(families) == len(numbers):
             return {f"{family.upper()}-{number.upper()}" for family, number in zip(families, numbers)}
     return set()
+
+
+def _quotes_foreign_cell(block: str, quote: str, allowed: set[str]) -> bool:
+    """Check a numeric row immediately below side-by-side full model labels."""
+    lines = block.splitlines()
+    for header, row in zip(lines, lines[1:]):
+        labels = _COLUMN_GAP.split(header.strip())
+        cells = _COLUMN_GAP.split(row.strip())
+        if len(labels) < 2 or len(labels) != len(cells):
+            continue
+        models = [_models(label) for label in labels]
+        if not all(
+            len(models_in_column) == 1 and _EXPLICIT_HEADER.match(label)
+            for label, models_in_column in zip(labels, models)
+        ):
+            continue
+        if not all(_NUMERIC_CELL.fullmatch(cell) and re.search(r"\d", cell) for cell in cells):
+            continue
+        cells = [_normalized(cell) for cell in cells]
+        shared_values = {cell for cell, models_in_column in zip(cells, models) if models_in_column & allowed}
+        for cell, models_in_column in zip(cells, models):
+            if not models_in_column & allowed and cell not in shared_values and (cell in quote or quote in cell):
+                return True
+    return False
 
 
 def foreign_window(engine: str, window: str) -> bool:
@@ -90,6 +117,8 @@ def quote_applies(engine: str, page: str, quote: str) -> bool:
         if not any(start < end and left < stop for left, end in spans):
             continue
         if scope and not scope & allowed:
+            return False
+        if quote_has_value and _quotes_foreign_cell(block, quote, allowed):
             return False
         if quote_has_value and table_models and (_TABLE.match(block) or _COLUMNS.search(block)):
             if not table_models & allowed or (table_models - allowed and not quote_models & allowed):

@@ -12,6 +12,7 @@ from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
+from app.config import Settings
 from app.knowledge import INDEX_VERSION, MANUALS, KnowledgeBase, Manual, lexical_terms
 
 
@@ -183,9 +184,10 @@ def build_index(manuals_dir: Path, index_path: Path, *, ocr: bool = False) -> No
 
 
 def main() -> None:
+    settings = Settings.from_env()
     parser = argparse.ArgumentParser(description="Локальный индекс PDF для MotorMind AI")
-    parser.add_argument("--manuals-dir", type=Path, default=Path("input/manuals"))
-    parser.add_argument("--index", type=Path, default=Path("var/knowledge.sqlite3"))
+    parser.add_argument("--manuals-dir", type=Path, default=settings.manuals_dir)
+    parser.add_argument("--index", type=Path, default=settings.index_path)
     parser.add_argument("--if-needed", action="store_true", help="пропустить сборку готового индекса")
     parser.add_argument(
         "--ocr", action="store_true",

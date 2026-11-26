@@ -109,6 +109,14 @@ _CONCEPTS = (
 )
 _CONCEPTS = {term: re.compile(pattern) for term, pattern in _CONCEPTS}
 _SPECIFIC_COMPONENTS = {"темакарбюратора", "темацепногопривода"}
+_QUERY_ALIASES = (
+    ((r"\bзазор\w*", r"\bна\s+выпуске\b"),
+     "тепловой зазор выпускного клапана регулировка холодный двигатель после остановки"),
+    ((r"\bпоплав\w*", r"\b(?:протека\w*|теч\w*|пропуска\w*)"),
+     "проверка герметичности поплавка"),
+    ((r"\b(?:поменять|сменить|замена|заменить|менять)\b", r"\bфильтр\w*", r"\bтоплив\w*"),
+     "замена сменных фильтров для топлива отвернуть навернуть"),
+)
 
 
 class Fragment(TypedDict):
@@ -209,7 +217,12 @@ class KnowledgeBase:
 
     def search(self, engine_model: str, query: str, limit: int = 8) -> list[Fragment]:
         manuals = [entry for entry in MANUALS if engine_model in entry.engines]
-        terms = list(dict.fromkeys(lexical_terms(query[:2000])))[:32]
+        query = query[:2000]
+        aliases = [
+            alias for markers, alias in _QUERY_ALIASES
+            if all(re.search(marker, query, re.IGNORECASE) for marker in markers)
+        ]
+        terms = list(dict.fromkeys(lexical_terms(" ".join([query, *aliases]))))[:32]
         if not manuals or not terms or limit < 1:
             return []
 

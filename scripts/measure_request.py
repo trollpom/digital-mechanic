@@ -2,6 +2,7 @@
 
 import argparse
 from collections import defaultdict
+from datetime import datetime, timezone
 import json
 import math
 from statistics import median
@@ -15,6 +16,7 @@ CONTEXT = {"vehicle_id": "O658MX98", "session_id": "S-0061"}
 
 
 def measure(base_url: str, question: str, samples: int) -> dict:
+    measured_from = datetime.now(timezone.utc)
     durations_ms = []
     calls = defaultdict(list)
     for _ in range(samples):
@@ -52,6 +54,8 @@ def measure(base_url: str, question: str, samples: int) -> dict:
     return {
         "question": question,
         "samples": samples,
+        "measured_from_utc": measured_from.isoformat(),
+        "measured_to_utc": datetime.now(timezone.utc).isoformat(),
         "duration_ms_p50": median(durations_ms),
         "duration_ms_p95": sorted(durations_ms)[math.ceil(samples * 0.95) - 1],
         "steps": summary,

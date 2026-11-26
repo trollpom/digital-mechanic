@@ -67,6 +67,7 @@ _SYSTEM = """
 get_diagnosis. Технический вопрос и риск по аномалии — search_manuals, затем answer.
 Составной запрос может потребовать и get_diagnosis, и search_manuals. Для готового
 результата в контексте не повторяй диагностику, если пользователь не просит обновить её.
+Если диагностика запущена кнопкой и результат уже передан, сразу используй его для поиска.
 Ищи техническими терминами на русском: узел, признак, процедура; условные F-коды
 заказчика в руководствах отсутствуют. Уточняющий вопрос ищи с предметным контекстом
 последних сообщений и текущей аномалии, если они относятся к вопросу.
@@ -330,8 +331,7 @@ def _proposal(turn: _Turn, operations: Any, parts: Any) -> TicketProposal | None
         action = item.get("action")
         target = _subject(item, "subject", citation)
         verbs = _WORK_WORDS.get(action, ()) if isinstance(action, str) else ()
-        relevant = bool(terms.intersection(lexical_terms(citation.excerpt)))
-        if target and relevant and any(verb in citation.excerpt.casefold() for verb in verbs):
+        if terms.intersection(lexical_terms(target)) and any(verb in citation.excerpt.casefold() for verb in verbs):
             operation = f"{_WORK_ACTIONS[action]} {target[0].lower()}{target[1:]}"
             if operation not in works:
                 works.append(operation)
@@ -392,9 +392,7 @@ class Agent:
         if intent == "draft" and (not can_draft or not _eligible(diagnosis)):
             return turn.result("Черновик доступен после проверки, выявившей отклонение на пригодной записи.", "blocked")
         if intent == "diagnose" and diagnosis and not _eligible(diagnosis):
-            await self._load_diagnosis(turn)
-            if not _eligible(turn.diagnosis):
-                return turn.result(_known_status(turn.diagnosis), "status_only")
+            return turn.result(_known_status(diagnosis), "status_only")
         if self.provider:
             context = {
                 "vehicle_id": vehicle["vehicle_id"],
@@ -426,7 +424,9 @@ class Agent:
             if role in ("assistant", "user") and isinstance(content, str) and content.strip():
                 messages.append({"role": role, "content": content[:900]})
         messages.append({"role": "user", "content": message[:2000]})
-        definitions = [_GET_DIAGNOSIS, _SEARCH, _ANSWER]
+        definitions = [_SEARCH, _ANSWER]
+        if turn.intent != "diagnose" or not turn.diagnosis:
+            definitions.insert(0, _GET_DIAGNOSIS)
         if turn.can_draft and _eligible(turn.diagnosis) and turn.intent != "diagnose":
             definitions.append(_DRAFT)
         for call_index in range(4):
@@ -477,6 +477,8 @@ class Agent:
         if name == "get_diagnosis":
             if arguments:
                 return None, {"error": "Машина и проверка уже определены интерфейсом."}
+            if turn.intent == "diagnose" and turn.diagnosis and not turn.loaded_diagnosis:
+                return None, {"error": "Результат уже передан в контексте. Используй его для поиска."}
             await self._load_diagnosis(turn)
             if turn.intent == "diagnose" and not _eligible(turn.diagnosis):
                 return turn.result(_known_status(turn.diagnosis), "agent"), {}
@@ -485,7 +487,7 @@ class Agent:
             query = arguments.get("query")
             if not isinstance(query, str) or not query.strip() or len(query) > 280:
                 return None, {"error": "Нужен краткий специализированный поисковый запрос."}
-            if turn.intent == "diagnose" and not turn.loaded_diagnosis:
+            if turn.intent == "diagnose" and not turn.diagnosis:
                 return None, {"error": "Сначала получи результат выбранной проверки."}
             if turn.search_count >= 2:
                 return None, {"error": "Лимит поиска на этот запрос исчерпан."}
@@ -500,7 +502,7 @@ class Agent:
             text = "Черновик заявки готов. Проверьте работы и источники, затем подтвердите отправку в ТОиР."
             return turn.result(text, "agent", proposal.references, proposal), {}
         if name == "answer":
-            if turn.intent == "diagnose" and not turn.loaded_diagnosis:
+            if turn.intent == "diagnose" and not turn.diagnosis:
                 return None, {"error": "Сначала получи результат выбранной проверки."}
             claims, references = _answers(turn, arguments.get("claims"))
             if claims:
@@ -542,7 +544,7 @@ class Agent:
 
     @staticmethod
     def _with_status(turn: _Turn, body: str) -> str:
-        if turn.loaded_diagnosis:
+        if turn.intent == "diagnose" or turn.loaded_diagnosis:
             return "\n\n".join(part for part in (_known_status(turn.diagnosis), body) if part)
         return body
 
@@ -557,7 +559,8 @@ class Agent:
 
     async def _fallback(self, turn: _Turn, message: str) -> AgentResult:
         if turn.intent == "diagnose":
-            await self._load_diagnosis(turn)
+            if not turn.diagnosis:
+                await self._load_diagnosis(turn)
             if not _eligible(turn.diagnosis):
                 return turn.result(_known_status(turn.diagnosis), "status_only")
         if turn.intent == "draft":
