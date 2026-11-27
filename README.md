@@ -50,6 +50,9 @@ npm --prefix web run build
 
 ## Стенд
 
+Для запуска на собственном компьютере есть [инструкция для Windows и WSL 2](docs/WINDOWS.md) с публичным HTTPS через Tailscale Funnel.
+
+
 На постоянной Linux VM с Docker Compose подготовьте оригиналы, папку состояния и серверные секреты.
 
 ```bash
