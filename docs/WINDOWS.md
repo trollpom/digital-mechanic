@@ -1,48 +1,52 @@
-# MotorMind AI на Windows
+# Локальный запуск на Windows
 
-Свой ПК может служить конкурсным стендом. Docker Desktop с WSL 2 запускает Linux-контейнеры приложения и обеих заглушек. Tailscale Funnel даёт публичный HTTPS-адрес, доступный жюри без аккаунта Tailscale. Сам Compose проверен на Linux, запуск на Windows отдельно не проверялся. [Docker Desktop для Windows](https://docs.docker.com/desktop/setup/install/windows-install/) · [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel)
-
-## Запуск на ПК
-
-1. Установите Docker Desktop на поддерживаемой сборке Windows 11 или Windows 10 с аппаратной виртуализацией и WSL 2. Если Ubuntu ещё нет, в PowerShell от администратора выполните `wsl --install -d Ubuntu-24.04`, перезагрузитесь по запросу и проверьте `wsl -l -v`. Для Ubuntu должна отображаться версия 2. В Docker Desktop выберите Linux-контейнеры и включите интеграцию с Ubuntu в **Settings → Resources → WSL Integration**. [Ubuntu в WSL 2](https://documentation.ubuntu.com/wsl/latest/guides/install-ubuntu-wsl2/) · [Интеграция Docker с WSL](https://docs.docker.com/desktop/features/wsl/)
-2. В терминале Ubuntu выполните команды ниже. Каталог в домашней папке WSL хранит SQLite и материалы на файловой системе Linux. [Хранение файлов в WSL](https://docs.docker.com/desktop/features/wsl/best-practices/)
-
-   ```bash
-   sudo apt-get update
-   sudo apt-get install -y git python3
-   cd ~
-   git clone https://github.com/trollpom/digital-mechanic.git
-   cd digital-mechanic
-   python3 -m scripts.prepare_inputs --download
-   mkdir -p runtime
-   test -f .env || cp .env.example .env
-   chmod 600 .env
-   ```
-
-3. Откройте `.env` в редакторе и задайте `SECURE_COOKIES=true` для публичного HTTPS-стенда, а также `DEEPSEEK_API_KEY` для полной демонстрации. До получения ключа можно проверить запуск приложения и заглушек. Затем выполните команды сборки и запуска в том же терминале Ubuntu.
-
-   ```bash
-   export MOTORMIND_UID="$(id -u)" MOTORMIND_GID="$(id -g)"
-   docker compose build web
-   docker compose up -d --no-build --pull never --wait --wait-timeout 120
-   docker compose ps
-   ```
-
-4. Из PowerShell на Windows выполните `Invoke-RestMethod http://127.0.0.1:8000/api/health`. Ожидается `status: ok`, а для полной демонстрации ещё и `model_configured: true`. Если порт 8000 занят, укажите свободный `MOTORMIND_PORT` в `.env` и используйте его при проверке и запуске Funnel. [Порты Docker Desktop](https://docs.docker.com/desktop/features/networking/)
-
-## Публичный HTTPS
-
-Установите Tailscale **на Windows** и войдите в аккаунт. В PowerShell от администратора запустите следующие команды. При первом запуске Tailscale предложит разрешить Funnel и HTTPS в вашей сети. [Tailscale для Windows](https://tailscale.com/docs/install/windows) · [Команда Funnel](https://tailscale.com/docs/reference/tailscale-cli/funnel)
+Нужны Python 3.12, Node.js 24 и Poppler. Проверьте в PowerShell:
 
 ```powershell
-tailscale funnel --bg http://127.0.0.1:8000
-tailscale funnel status
+python --version
+node --version
+pdftotext -v
 ```
 
-Возьмите выданный HTTPS-адрес `*.ts.net`. Проверьте его с телефона через мобильную сеть и в приватном окне. Откройте сайт, `/api/health` и страницу PDF по ссылке из ответа. С подключённой моделью пройдите сценарии из [README](../README.md#демонстрация).
+После установки Poppler его каталог с `pdftotext.exe` должен быть в PATH. Откройте новый терминал, если меняли PATH.
 
-Этот адрес уже обслуживает интерфейс и API. Если нужен отдельный интерфейс в Vercel, подключите каталог `web` и направьте rewrite `/api/:path*` на `https://<адрес-funnel>/api/:path*`. Тогда в `.env` сервера укажите `PUBLIC_PDF_ORIGIN=https://<адрес-funnel>` и повторите `docker compose up -d`. Ссылки на PDF пойдут напрямую через Funnel. [Внешние rewrites Vercel](https://vercel.com/docs/routing/rewrites)
+## Подготовка
 
-## Доступность стенда
+В каталоге проекта:
 
-На конкурсный период оставьте ПК подключённым к питанию и интернету, отключите сон и гибернацию от сети и оставьте сеанс Windows открытым. Экран можно заблокировать. Включите запуск Docker Desktop при входе в систему. После перезагрузки войдите в Windows и проверьте `docker compose ps`, `tailscale funnel status` и публичный `/api/health`. Файлы SQLite сохраняются в `runtime/`. [Энергопитание Windows](https://support.microsoft.com/en-us/windows/experience/power-battery/power-settings-in-windows-11) · [Автозапуск Docker Desktop](https://docs.docker.com/desktop/settings-and-maintenance/settings/) · [Требования к доступности](REQUIREMENTS.md#матрица-обязательных-требований)
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m scripts.prepare_inputs --download
+npm --prefix web ci
+npm --prefix web run build
+Copy-Item .env.example .env
+```
+
+Впишите ключ DeepSeek в серверный файл `.env`. Не добавляйте этот файл в Git. Для локального HTTP оставьте `SECURE_COOKIES=false`.
+
+## Запуск
+
+```powershell
+$env:NO_PROXY = "127.0.0.1,localhost"
+$env:PYTHONUTF8 = "1"
+.\.venv\Scripts\python.exe -m scripts.run_local
+```
+
+Откройте [localhost:8000](http://127.0.0.1:8000). Команда готовит индекс и запускает приложение с двумя Mock API. Терминал должен оставаться открытым; остановка — `Ctrl+C`.
+
+При занятых портах:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.run_local --port 8080 --ml-port 8101 --toir-port 8102
+```
+
+## Проверка
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests input/_prepared/tests
+.\.venv\Scripts\python.exe -m scripts.benchmark_knowledge
+.\.venv\Scripts\python.exe -m scripts.verify_stand --base-url http://127.0.0.1:8000 --with-model
+```
+
+Для внешнего HTTPS-доступа используется отдельный reverse proxy или туннель. Серверные ключи остаются на хосте; для такого режима включайте `SECURE_COOKIES=true`. Временный адрес стенда не является постоянным хостингом.

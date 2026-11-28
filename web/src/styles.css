@@ -577,3 +577,240 @@ a.source:hover { border-color: #a1b4e2; text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Optional troubleshooting cards and external source registry. */
+.research-panel > summary { display: flex; align-items: center; gap: 12px; padding: 20px 22px; cursor: pointer; list-style: none; }
+.research-panel > summary::-webkit-details-marker { display: none; }
+.research-panel > summary > span { flex: 1; }
+.research-panel > summary strong { display: block; font-size: 15px; }
+.research-panel > summary small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.research-panel[open] > summary { border-bottom: 1px solid var(--line); }
+.research-body { display: grid; gap: 14px; padding: 20px 22px; font-size: 13px; line-height: 1.6; }
+.research-intro, .research-help, .research-basis, .research-counts { color: var(--muted); }
+.research-counts { font-size: 12px; }
+.research-form { display: flex; align-items: end; gap: 10px; }
+.research-form .field { flex: 1; min-width: 0; }
+.research-form input { width: 100%; min-height: 42px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.research-body > .button { justify-self: start; }
+.research-notice { padding: 12px 14px; border-radius: 9px; background: #fff8e9; color: #725615; font-size: 12px; }
+.research-results { display: grid; gap: 16px; min-width: 0; }
+.research-caveat { color: #725615; }
+.research-hypothesis { padding: 15px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 10px; min-width: 0; }
+.research-results h3 { font-size: 14px; line-height: 1.5; }
+.research-evidence > summary { cursor: pointer; color: var(--accent); font-weight: 550; }
+.research-evidence > ul { margin: 12px 0 0; padding-left: 18px; }
+.research-sources { display: grid; gap: 14px; padding: 0; margin: 10px 0 0; list-style: none; }
+.research-sources li { display: grid; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.research-sources a { display: inline; color: var(--accent); text-underline-offset: 3px; }
+.research-sources a svg { vertical-align: middle; margin-left: 4px; }
+.research-sources small, .research-source-note { color: var(--muted); font-size: 12px; }
+.research-kind { width: fit-content; font-size: 11px; font-weight: 600; color: #365087; background: #eef3ff; padding: 1px 7px; border-radius: 4px; }
+.research-kind.forum { color: #725615; background: #fff5df; }
+@media (max-width: 600px) {
+  .research-panel > summary, .research-body { padding: 16px; }
+  .research-form { align-items: stretch; flex-direction: column; }
+  .research-form .button { align-self: start; }
+}
+
+.web-opinion-body { padding: 0 22px 22px; min-width: 0; }
+.web-opinion-body > p { margin: 12px 0; }
+.web-opinion-pending { display: flex; align-items: center; gap: 10px; color: #58658b; }
+.web-opinion-source { margin: 12px 0; overflow-wrap: anywhere; }
+.web-opinion-source a { color: #4b5db8; font-weight: 600; }
+.web-opinion-source a svg { display: inline; vertical-align: middle; margin-left: 5px; }
+.web-opinion-source small { display: block; color: #718096; margin-top: 5px; }
+.web-opinion-source blockquote { margin: 10px 0 0; padding: 9px 12px; border-left: 3px solid #c8d1ee; background: #f6f8fd; color: #49556d; }
+@media (max-width: 600px) { .web-opinion-body { padding: 0 16px 16px; } }
+
+/* Mechanic's workflow: large controls, one reading column, details on demand. */
+.mechanic-mode { font-size: 18px; line-height: 1.55; }
+.mechanic-mode .main-content { padding-top: 28px; }
+.mechanic-mode .brand strong { font-size: 18px; white-space: normal; line-height: 1.25; }
+.mechanic-mode .brand small { font-size: 14px; }
+.mechanic-mode .nav-button { min-height: 56px; font-size: 16px; }
+.mechanic-mode .breadcrumbs, .mechanic-mode .health { font-size: 15px; }
+.mechanic-workbench { max-width: 1040px; margin: 0 auto; display: grid; gap: 22px; }
+.mechanic-workbench .section-heading { margin-bottom: 0; }
+.mechanic-workbench .section-heading h1 { font-size: 32px; line-height: 1.25; }
+.mechanic-workbench .section-heading p { font-size: 18px; margin-top: 10px; }
+.mechanic-section-body { padding: 26px; display: grid; gap: 20px; min-width: 0; }
+.mechanic-section-body h2, .mechanic-section-head h2, .mechanic-result h2 { font-size: 24px; line-height: 1.3; }
+.mechanic-section-body h3 { font-size: 20px; }
+.mechanic-selection-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.mechanic-workbench .field > span { font-size: 18px; font-weight: 600; }
+.mechanic-workbench .select-wrap select, .mechanic-workbench input[type=text] { width: 100%; min-height: 58px; font-size: 18px; padding: 12px 44px 12px 15px; border-radius: 10px; border: 1px solid #bac5d7; background: #fff; color: #18243a; }
+.mechanic-workbench .select-wrap { min-width: 0; }
+.mechanic-workbench .select-wrap svg { right: 15px; }
+.mechanic-button { min-height: 60px; min-width: 240px; font-size: 19px; font-weight: 600; padding: 15px 24px; white-space: normal; line-height: 1.35; justify-self: start; gap: 12px; text-align: center; }
+.mechanic-button:disabled { opacity: .55; }
+.mechanic-muted { font-size: 16px; color: #53627a; }
+.mechanic-section-head { display: flex; align-items: flex-start; gap: 17px; padding: 26px 26px 22px; border-bottom: 1px solid var(--line); }
+.mechanic-section-head p { margin-top: 8px; color: #53627a; font-size: 17px; }
+.mechanic-step { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: #edf1ff; color: #294ad9; font-size: 22px; font-weight: 700; }
+.mechanic-result { padding: 25px 26px; display: grid; gap: 12px; border-left: 5px solid #bf862b; }
+.mechanic-result.normal { border-left-color: #2b8560; }
+.mechanic-result.failed { border-left-color: #bf862b; }
+.mechanic-result-title { font-size: 22px; font-weight: 600; }
+.mechanic-notice, .mechanic-note { color: #73531b; background: #fff8e8; border-radius: 10px; padding: 14px 17px; }
+.mechanic-causes { display: grid; gap: 16px; }
+.mechanic-cause { border: 2px solid #dce3ee; border-radius: 12px; overflow: hidden; background: #fff; }
+.mechanic-cause.is-selected { border-color: #294ad9; background: #f7f9ff; }
+.mechanic-cause-label { cursor: pointer; display: flex; gap: 17px; align-items: flex-start; padding: 21px; font-size: 20px; line-height: 1.5; font-weight: 600; }
+.mechanic-cause-label input { width: 29px; height: 29px; flex: 0 0 29px; margin: 1px 0 0; accent-color: #294ad9; cursor: pointer; }
+.mechanic-cause .mechanic-evidence { border-top: 1px solid #e4e9f1; margin: 0 21px; }
+.mechanic-evidence > summary { cursor: pointer; color: #304fb7; min-height: 50px; padding: 12px 0; font-size: 17px; font-weight: 500; }
+.mechanic-evidence > summary svg { display: inline; vertical-align: middle; margin-right: 8px; }
+.mechanic-evidence > p { margin: 6px 0 15px; }
+.mechanic-evidence[open] { padding-bottom: 12px; }
+.mechanic-source-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }
+.mechanic-source-list a { display: inline-flex; align-items: center; gap: 9px; min-height: 46px; color: #304fb7; font-size: 17px; overflow-wrap: anywhere; }
+.mechanic-web-source { overflow-wrap: anywhere; margin: 12px 0; }
+.mechanic-web-source a { color: #304fb7; font-weight: 600; }
+.mechanic-web-source a svg { display: inline; vertical-align: middle; margin-left: 6px; }
+.mechanic-web-source blockquote { margin: 14px 0; padding: 12px 15px; border-left: 3px solid #bcc9ec; color: #42516a; background: #f5f7fc; }
+.mechanic-web-source p { color: #53627a; font-size: 16px; }
+.mechanic-selected-list { margin: 0; padding-left: 26px; display: grid; gap: 13px; }
+.mechanic-selected-list small { display: block; color: #53627a; font-size: 16px; }
+.mechanic-work-list { margin: 0; padding-left: 27px; display: grid; gap: 16px; }
+.mechanic-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mechanic-success { display: flex; align-items: center; gap: 12px; color: #236e50; }
+.mechanic-error { background: #fff0ed; color: #8b3327; border: 1px solid #f0c8c0; border-radius: 12px; padding: 20px; }
+.mechanic-question > summary { padding: 23px 26px; cursor: pointer; font-size: 20px; font-weight: 600; color: #304fb7; }
+.mechanic-question > summary svg { display: inline; vertical-align: middle; margin-right: 10px; }
+.mechanic-question form { display: grid; gap: 17px; }
+.mechanic-question-answer { border-top: 1px solid var(--line); padding-top: 20px; }
+.mechanic-mode .fleet-toolbar h2 { font-size: 23px; }
+.mechanic-mode .fleet-toolbar p, .mechanic-mode .fleet-row, .mechanic-mode .fleet-search input { font-size: 17px; }
+.mechanic-mode .fleet-row { min-height: 90px; }
+.mechanic-mode .fleet-vehicle strong { font-size: 19px; }
+.mechanic-mode .fleet-vehicle span, .mechanic-mode .badge { font-size: 15px; }
+@media (max-width: 700px) {
+  .mechanic-mode .main-content { padding: 18px 12px 30px; }
+  .mechanic-mode .sidebar { min-height: 74px; padding: 12px; }
+  .mechanic-mode .brand strong { font-size: 16px; }
+  .mechanic-mode .nav-button { min-height: 48px; font-size: 14px; padding: 8px; white-space: normal; }
+  .mechanic-mode .nav-button svg { display: none; }
+  .mechanic-mode .breadcrumbs, .mechanic-mode .health { font-size: 14px; }
+  .mechanic-selection-fields { grid-template-columns: minmax(0,1fr); gap: 16px; }
+  .mechanic-section-body, .mechanic-result { padding: 20px 17px; }
+  .mechanic-section-head { padding: 21px 17px; gap: 12px; }
+  .mechanic-section-head h2, .mechanic-section-body h2, .mechanic-result h2 { font-size: 22px; }
+  .mechanic-button { width: 100%; min-width: 0; justify-self: stretch; font-size: 18px; }
+  .mechanic-cause-label { padding: 17px 14px; gap: 12px; font-size: 19px; }
+  .mechanic-cause .mechanic-evidence { margin: 0 14px; }
+  .mechanic-workbench { gap: 17px; }
+  .mechanic-workbench .section-heading p { font-size: 17px; }
+  .mechanic-question > summary { padding: 20px 17px; font-size: 19px; }
+  .mechanic-source-list a { font-size: 16px; }
+}
+
+@media (max-width: 700px) {
+  .mechanic-mode .sidebar-nav { min-width: 0; }
+  .mechanic-mode .nav-button span { white-space: normal; }
+}
+
+.mechanic-workbench .section-heading { display: block; }
+
+/* Mechanic checklists and the saved fleet report. */
+.checklist-page { min-width: 0; }
+.checklist-list, .checklist-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; }
+.checklist-list-link { width: 100%; min-height: 128px; padding: 24px; display: flex; align-items: center; gap: 20px; text-align: left; color: #18243a; background: none; border: 0; cursor: pointer; border-radius: inherit; }
+.checklist-list-link > span { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.checklist-list-link strong { font-size: 22px; line-height: 1.35; overflow-wrap: anywhere; }
+.checklist-list-link span span { font-size: 18px; }
+.checklist-list-link small { color: #53627a; font-size: 16px; }
+.checklist-list-icon { color: #304fb7; flex-shrink: 0; }
+.checklist-progress { display: flex; align-items: center; gap: 12px; font-size: 21px; color: #236e50; font-weight: 600; }
+.checklist-step { border: 2px solid #dce3ee; overflow: hidden; }
+.checklist-step.is-completed { border-color: #278153; }
+.checklist-step-heading { display: flex; align-items: flex-start; gap: 16px; padding: 25px 25px 20px; border-bottom: 1px solid var(--line); }
+.checklist-step-heading h2 { font-size: 23px; line-height: 1.4; }
+.checklist-number { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; flex: 0 0 42px; border-radius: 50%; background: #edf1ff; color: #294ad9; font-size: 22px; font-weight: 600; }
+.checklist-step.is-completed .checklist-number { background: #e4f3ea; color: #236e50; }
+.checklist-step-body { padding: 24px 25px; display: grid; gap: 20px; }
+.checklist-cause { color: #53627a; font-size: 17px; }
+.checklist-instruction { background: #f5f7fb; padding: 20px; border-radius: 10px; }
+.checklist-instruction h3 { font-size: 20px; margin-bottom: 12px; }
+.checklist-instruction p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 19px; line-height: 1.65; }
+.checklist-complete { display: flex; align-items: center; gap: 15px; padding: 17px 19px; min-height: 70px; background: #f5f7fb; border: 2px solid #cbd5e3; border-radius: 10px; font-size: 20px; font-weight: 600; cursor: pointer; }
+.checklist-complete.is-completed { color: #236e50; border-color: #278153; background: #eaf6ee; }
+.checklist-complete input { width: 30px; height: 30px; flex: 0 0 30px; accent-color: #278153; cursor: pointer; }
+.checklist-complete:has(input:disabled) { cursor: default; }
+.checklist-complete input:focus-visible, .checklist-list-link:focus-visible { outline: 3px solid #294ad9; outline-offset: 5px; }
+.checklist-save-status { min-height: 28px; color: #236e50; }
+.checklist-page .mechanic-error, .fleet-report-page .mechanic-error { display: grid; gap: 18px; }
+.fleet-report-actions { display: flex; gap: 16px; flex-wrap: wrap; }
+.fleet-report-actions .mechanic-button { min-width: 0; }
+.fleet-report-page { max-width: 1560px; }
+.fleet-decision-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; }
+.fleet-decision-summary > span { border: 1px solid #dce3ee; border-radius: 10px; padding: 17px; font-size: 17px; }
+.fleet-decision-summary strong { display: block; font-size: 30px; color: #18243a; }
+.fleet-report-filter { max-width: 480px; }
+.fleet-report-filter > span { font-size: 18px; }
+.fleet-report-page select { width: 100%; min-height: 60px; font-size: 18px; padding: 12px; border-radius: 9px; border: 1px solid #bac5d7; background: #fff; color: #18243a; }
+.fleet-report-table { border-collapse: collapse; width: 100%; font-size: 17px; table-layout: fixed; }
+.fleet-report-table th, .fleet-report-table td { padding: 22px 18px; text-align: left; vertical-align: top; border-bottom: 1px solid #dce3ee; overflow-wrap: anywhere; }
+.fleet-report-table thead th { background: #f5f7fb; font-weight: 600; }
+.fleet-report-table th:first-child { width: 19%; }
+.fleet-report-table th:nth-child(2) { width: 22%; }
+.fleet-report-table th:nth-child(3) { width: 27%; }
+.fleet-report-table th:last-child { width: 32%; }
+.fleet-report-table th span, .fleet-report-table th small, .fleet-report-table td small, .fleet-report-table td strong { display: block; margin-top: 8px; }
+.fleet-report-table small { color: #53627a; font-size: 15px; font-weight: 400; }
+.fleet-report-table .field span { font-size: 17px; }
+.fleet-report-table .mechanic-button { min-width: 0; width: 100%; font-size: 17px; padding: 13px 12px; margin-top: 14px; }
+.fleet-result-status { display: block; padding: 9px 12px; background: #fff5df; border-radius: 8px; font-weight: 600; color: #73531b; }
+.fleet-result-status.normal, .fleet-saved-decision.ready { color: #236e50; background: #eaf6ee; }
+.fleet-result-status.urgent, .fleet-saved-decision.prohibited { color: #8b3327; background: #fff0ed; }
+.fleet-result-status.repeat, .fleet-result-status.unavailable { color: #53627a; background: #edf0f5; }
+.fleet-saved-decision { padding: 9px; border-radius: 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (max-width: 1100px) {
+  .fleet-report-table, .fleet-report-table tbody { display: block; }
+  .fleet-report-table thead { display: none; }
+  .fleet-report-table tr { display: grid; gap: 0; border-bottom: 3px solid #dce3ee; }
+  .fleet-report-table th, .fleet-report-table td { display: block; width: auto !important; padding: 20px; }
+  .fleet-report-table th { background: #f5f7fb; font-size: 22px; }
+  .fleet-report-table th span, .fleet-report-table th small { font-size: 17px; }
+  .fleet-report-table td:nth-child(2)::before, .fleet-report-table td:nth-child(3)::before { display: block; font-weight: 600; margin-bottom: 12px; font-size: 20px; }
+  .fleet-report-table td:nth-child(2)::before { content: 'Результат записи'; }
+  .fleet-report-table td:nth-child(3)::before { content: 'Что сделать'; }
+  .fleet-report-table .field, .fleet-report-table .mechanic-button { max-width: 560px; }
+}
+@media (max-width: 700px) {
+  .mechanic-mode .sidebar { flex-wrap: wrap; gap: 12px; }
+  .mechanic-mode .sidebar-nav { width: 100%; }
+  .mechanic-mode .nav-button { flex: 1; }
+  .checklist-list-link { gap: 12px; padding: 20px 16px; }
+  .checklist-list-link strong { font-size: 20px; }
+  .checklist-list-icon { display: none; }
+  .checklist-step-heading { padding: 20px 16px 17px; gap: 12px; }
+  .checklist-step-heading h2 { font-size: 21px; }
+  .checklist-step-body { padding: 20px 16px; }
+  .checklist-instruction { padding: 16px; }
+  .checklist-instruction p, .checklist-complete { font-size: 18px; }
+  .checklist-complete { padding: 15px 13px; gap: 12px; }
+  .fleet-decision-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .fleet-decision-summary > span { padding: 13px; font-size: 16px; }
+  .fleet-report-actions { display: grid; width: 100%; }
+}
+@media print {
+  .sidebar, .topbar, .skip-link, .no-print, .fleet-report-table select, .fleet-report-table button { display: none !important; }
+  .app-shell, .main-shell { display: block !important; }
+  .main-content { padding: 0 !important; }
+  .fleet-report-table-wrap, .panel { box-shadow: none; border: 0; }
+  .fleet-report-table { display: table !important; font-size: 11px; table-layout: auto; }
+  .fleet-report-table thead { display: table-header-group !important; }
+  .fleet-report-table tbody { display: table-row-group !important; }
+  .fleet-report-table tr { display: table-row !important; break-inside: avoid; }
+  .fleet-report-table th, .fleet-report-table td { display: table-cell !important; width: auto; padding: 8px; }
+  .fleet-report-table td::before { display: none !important; }
+  .fleet-report-table .field { display: none; }
+  .fleet-decision-summary { grid-template-columns: repeat(4,1fr); }
+}
+
+.repair-plan { margin-top: 28px; }
+.repair-stage { border-top: 1px solid var(--border, #d7e1e0); padding: 16px 0; }
+.repair-stage summary { cursor: pointer; font-weight: 650; line-height: 1.5; }
+.repair-stage p { line-height: 1.65; overflow-wrap: anywhere; }
+.repair-procedure { border-left: 3px solid #159d8f; padding: 12px 16px; margin: 16px 0; background: #f4f9f8; }

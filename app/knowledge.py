@@ -215,6 +215,18 @@ class KnowledgeBase:
         except (OSError, sqlite3.Error):
             return False
 
+    def fragment(self, engine_model: str, fragment_id: str) -> Fragment | None:
+        """Load an audited procedure fragment, with the same engine boundary as search."""
+        try:
+            with closing(self._open()) as db:
+                row = db.execute("SELECT slug, pdf_page, body FROM fragments WHERE id = ?", (fragment_id,)).fetchone()
+        except (OSError, sqlite3.Error) as error:
+            raise KnowledgeUnavailable("Индекс руководств недоступен") from error
+        if row is None or engine_model not in MANUAL_BY_SLUG[row[0]].engines:
+            return None
+        manual = MANUAL_BY_SLUG[row[0]].name
+        return {"id": fragment_id, "manual": manual, "pdf_page": row[1], "text": row[2], "url": self.reference_url(manual, row[1]), "ocr": False}
+
     def search(self, engine_model: str, query: str, limit: int = 8) -> list[Fragment]:
         manuals = [entry for entry in MANUALS if engine_model in entry.engines]
         query = query[:2000]

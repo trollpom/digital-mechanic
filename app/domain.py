@@ -32,6 +32,15 @@ class ConfirmRequest(ContextRequest):
     version: int = Field(strict=True, ge=1)
 
 
+class InspectionSelection(ContextRequest):
+    choice_ids: list[Identifier] = Field(min_length=1, max_length=8)
+
+
+class ChecklistStepUpdate(Payload):
+    version: int = Field(strict=True, ge=1)
+    completed: bool = Field(strict=True)
+
+
 class Diagnosis(ContextRequest):
     status: Literal["normal", "anomaly", "check_failed"]
     anomaly_type: FaultCode | None

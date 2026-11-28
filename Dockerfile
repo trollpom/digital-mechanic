@@ -12,7 +12,7 @@ FROM python:3.12-slim-bookworm
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends poppler-utils \
+    && apt-get install -y --no-install-recommends poppler-utils fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN --mount=type=secret,id=build_trust,mode=0444 \
@@ -20,7 +20,8 @@ RUN --mount=type=secret,id=build_trust,mode=0444 \
     && pip install --no-cache-dir -r requirements.txt
 COPY app/ app/
 COPY scripts/ scripts/
+COPY data/research/ data/research/
 COPY --from=web /build/dist web/dist
-RUN chmod -R a+rX app scripts web/dist
+RUN chmod -R a+rX app scripts data web/dist
 EXPOSE 8000
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

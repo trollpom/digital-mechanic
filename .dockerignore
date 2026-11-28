@@ -11,3 +11,11 @@ var
 web/dist
 **/__pycache__
 .pytest_cache
+.tools
+output
+outputs
+HANDOFF.txt
+LOCAL-START.txt
+AGENTS.md
+PROJECT_BRIEF.md
+docs/deployment-evidence

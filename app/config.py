@@ -28,6 +28,7 @@ class Settings:
     mock_timeout: float = 5.0
     manuals_dir: Path = INPUT / "manuals"
     index_path: Path = RUNTIME / "knowledge.sqlite3"
+    research_path: Path = RUNTIME / "diagnostic_research.sqlite3"
     web_dist_dir: Path = ROOT / "web" / "dist"
     deepseek_api_key: str | None = None
     deepseek_base_url: str = "https://api.deepseek.com"
@@ -49,6 +50,7 @@ class Settings:
             mock_timeout=float(getenv("MOCK_TIMEOUT", defaults.mock_timeout)),
             manuals_dir=environment_path("MANUALS_DIR", defaults.manuals_dir),
             index_path=environment_path("KNOWLEDGE_INDEX_PATH", defaults.index_path),
+            research_path=environment_path("RESEARCH_INDEX_PATH", defaults.research_path),
             web_dist_dir=environment_path("WEB_DIST_DIR", defaults.web_dist_dir),
             deepseek_api_key=getenv("DEEPSEEK_API_KEY") or None,
             deepseek_base_url=getenv("DEEPSEEK_BASE_URL", defaults.deepseek_base_url).rstrip("/"),
