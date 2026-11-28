@@ -42,7 +42,7 @@ _WORK_WORDS = {
 }
 _WORK_ACTIONS = {"check": "Проверить", "adjust": "При необходимости отрегулировать"}
 _FAULT_TERMS = {
-    "F01": ("клапан", "коромысл", "тепловой зазор"),
+    "F01": ("клапан", "коромысл", "коромысел", "тепловой зазор"),
     "F02": ("масло", "смазка", "манометр"),
     "F03": ("охлаждение", "термостат", "радиатор", "перегрев"),
     "F04": ("ремень", "ремённый", "шкив"),
@@ -75,7 +75,9 @@ get_diagnosis. Технический вопрос и риск по аномал
 Технические ответы выдавай через answer. Для каждого пункта передай source_id и точную
 непрерывную выдержку из выданного фрагмента. Выбирай короткий законченный отрывок,
 который отвечает на вопрос сам по себе. Для норматива включай значения, единицы, условия
-и стадии. Не добавляй в цитату знаки, выводы или номера страниц, которых нет в тексте.
+и стадии. Сохраняй маркеры списков, тире и пунктуацию; не объединяй строки с пропуском
+символов. Можно выбрать отдельную полную строку норматива и отдельно условия.
+Не добавляй в цитату знаки, выводы или номера страниц, которых нет в тексте.
 Для аномалии по возможности отдельно выбери риск и процедуру проверки. При отсутствии
 факта дай answer с пустым claims. Найденный фрагмент на близкую тему не подтверждает
 ответ. Одна запись звука не подтверждает право эксплуатировать машину.
@@ -91,6 +93,18 @@ get_diagnosis. Технический вопрос и риск по аномал
 Если процедуры для узла нет, дай answer с пустым claims. Агент может лишь предложить
 черновик. Утверждение и отправка происходят в интерфейсе по отдельному подтверждению.
 Не обещай создание заявки или номер.
+""".strip()
+
+
+_DRAFT_GUIDANCE = """
+Для черновика сначала ищи именно процедуру проверки или измерения нужного узла.
+Таблица значений сама по себе не описывает действие check. Минимум одна операция
+check должна иметь точную цитату с действием проверить, измерить, контролировать
+или осмотреть и с объектом проверки. Для subject скопируй подходящую непрерывную
+часть quote без добавления слов и без перестановки. Не превращай, например,
+«зазоров» в «тепловые зазоры», если этих слов нет в выбранной цитате.
+При ошибке prepare_draft исправь отмеченный элемент по полученной обратной связи.
+Предпочитай одну необходимую проверку нескольким неподтверждённым действиям.
 """.strip()
 
 
@@ -201,13 +215,13 @@ _ANSWER = _definition(
 )
 _DRAFT = _definition(
     "prepare_draft",
-    "Предложить черновик заявки на дефектовку по запросу механика. Никого не уведомляет и не отправляет заявку.",
+    "Предложить черновик дефектовки. Нужна хотя бы одна операция check с точной цитатой процедуры. Не отправляет заявку.",
     {
         "operations": {
             "type": "array",
             "items": _item_schema({
                 "action": {"type": "string", "enum": list(_WORK_ACTIONS)},
-                "subject": {"type": "string"},
+                "subject": {"type": "string", "description": "Дословная непрерывная подстрока quote. Нельзя добавлять слова или менять их порядок."},
             }),
         },
         "spare_parts": {
@@ -417,7 +431,7 @@ class Agent:
     ) -> AgentResult | None:
         assert self.provider is not None
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": f"{_SYSTEM}\n\nКонтекст: {json.dumps(context, ensure_ascii=False)}"}
+            {"role": "system", "content": f"{_SYSTEM}" + (f"\n\n{_DRAFT_GUIDANCE}" if turn.intent == "draft" else "") + f"\n\nКонтекст: {json.dumps(context, ensure_ascii=False)}"}
         ]
         for entry in history[-6:]:
             role, content = entry.get("role"), entry.get("content")
@@ -497,14 +511,43 @@ class Agent:
                 return None, {"error": "Черновик формируется отдельной командой механика."}
             proposal = _proposal(turn, arguments.get("operations"), arguments.get("spare_parts"))
             if proposal is None:
-                return None, {"error": "Нужна проверяемая выдержка для операции дефектовки этой аномалии."}
+                requirements = []
+                operations = arguments.get("operations")
+                candidates = operations if isinstance(operations, list) else []
+                for index, item in enumerate(candidates[:5], start=1):
+                    citation = _verified_citation(turn, item)
+                    if citation is None:
+                        problem = "quote должна дословно и непрерывно совпадать с применимым фрагментом source_id."
+                    elif not _subject(item, "subject", citation):
+                        problem = "subject отсутствует в quote. Скопируй непрерывную подстроку без добавления и перестановки слов."
+                    elif not any(word in citation.excerpt.casefold() for word in (
+                        _WORK_WORDS.get(item.get("action"), ()) if isinstance(item.get("action"), str) else ()
+                    )):
+                        problem = "quote не описывает выбранное действие. Для check нужна процедура проверки, а не таблица значений."
+                    else:
+                        problem = "Объект проверки должен относиться к текущему отклонению; нужна хотя бы одна операция check."
+                    requirements.append({"operation": index, "problem": problem})
+                return None, {
+                    "error": "Нужна проверяемая выдержка для операции дефектовки этой аномалии.",
+                    "requirements": requirements,
+                }
             turn.trace.append(name)
             text = "Черновик заявки готов. Проверьте работы и источники, затем подтвердите отправку в ТОиР."
             return turn.result(text, "agent", proposal.references, proposal), {}
         if name == "answer":
             if turn.intent == "diagnose" and not turn.diagnosis:
                 return None, {"error": "Сначала получи результат выбранной проверки."}
-            claims, references = _answers(turn, arguments.get("claims"))
+            proposed = arguments.get("claims")
+            claims, references = _answers(turn, proposed)
+            if claims and isinstance(proposed, list):
+                rejected = [
+                    {"claim": index + 1, "source_id": item.get("source_id") if isinstance(item, dict) else None,
+                     "problem": "Цитата не совпала с применимым источником. Скопируй непрерывный отрывок со всеми маркерами списка, тире, числами и знаками; не пересказывай таблицу."}
+                    for index, item in enumerate(proposed[:6]) if _verified_citation(turn, item) is None
+                ]
+                if rejected:
+                    return None, {"error": "Часть утверждений не подтверждена. Исправь отклонённые цитаты и повтори полный ответ; неполный ответ не показан.",
+                                  "requirements": rejected}
             if claims:
                 turn.trace.append(name)
                 body = "\n\n".join(claims)
@@ -564,6 +607,8 @@ class Agent:
             if not _eligible(turn.diagnosis):
                 return turn.result(_known_status(turn.diagnosis), "status_only")
         if turn.intent == "draft":
+            if self.provider is not None and "provider_unavailable" not in turn.trace:
+                return turn.result("Ответ модели не прошёл проверку оснований. " + _NO_DRAFT, "grounding_failed")
             text = "Модель сейчас недоступна. Черновик заявки не сформирован. Повторите запрос позже."
             return turn.result(text, "provider_unavailable")
         query = message.strip()[:240]

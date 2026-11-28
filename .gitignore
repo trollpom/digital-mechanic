@@ -15,3 +15,24 @@ __pycache__/
 .pytest_cache/
 /var/
 *.tsbuildinfo
+
+/.tools/
+
+/output/
+
+# Local handoff, host controls and generated artifacts
+/outputs/
+/HANDOFF.txt
+/LOCAL-START.txt
+/AGENTS.md
+/PROJECT_BRIEF.md
+/docs/PLAN.md
+/docs/RECOVERY-*.md
+/docs/CUSTOMER_COMPLIANCE.md
+/docs/deployment-evidence/
+/windows-local.ps1
+/windows-public.ps1
+/START-MOTORMIND.cmd
+/START-PUBLIC.cmd
+/STOP-MOTORMIND.cmd
+/STOP-PUBLIC.cmd

@@ -65,12 +65,16 @@ def verify_model_reply(client: httpx.Client, context: dict) -> None:
     answer = post_json(client, "/api/chat", {**context, "message": REFERENCE_QUESTION})
     require(answer.get("mode") == "agent" and bool(answer.get("usage")), "DeepSeek не дал подтверждённый ответ с метриками.")
     require(EXHAUST_RANGE.search(answer.get("text", "")) is not None, "Ответ не содержит норматив 0,40–0,50 мм для выпускных клапанов.")
+    # Both factory books document this same joint, range and cold-engine condition.
+    allowed = {(MANUAL, 173), ("536.01.02 РК", 411)}
     source = next(
-        (item for item in answer.get("sources", []) if item.get("manual") == MANUAL and item.get("pdf_page") == 173),
+        (item for item in answer.get("sources", [])
+         if (item.get("manual"), item.get("pdf_page")) in allowed
+         and EXHAUST_RANGE.search(item.get("excerpt", "")) is not None),
         None,
     )
-    require(source is not None, "Норматив не связан со страницей 173 руководства ЯМЗ-536.")
-    verify_pdf(client, source["url"], 173)
+    require(source is not None, "Норматив не подтверждён выдержкой РЭ/173 или РК/411 двигателя ЯМЗ-536.")
+    verify_pdf(client, source["url"], source["pdf_page"])
 
 
 def verify_ticket(client: httpx.Client, context: dict) -> str:
@@ -90,11 +94,25 @@ def verify_ticket(client: httpx.Client, context: dict) -> str:
     return ticket_id
 
 
+def verify_frontend(client: httpx.Client) -> None:
+    page = client.get("/")
+    page.raise_for_status()
+    require("text/html" in page.headers.get("Content-Type", ""), "Адрес стенда не отдаёт HTML.")
+    require(any(name in page.text for name in ("MotorMind AI", "Цифровой механик")),
+            "Публичный адрес не показывает интерфейс проекта.")
+    require('id="root"' in page.text, "В странице нет корневого элемента приложения.")
+    bundles = re.findall(r'<script\b[^>]*\bsrc=[\"\'](/assets/[^\"\']+\.js)[\"\']', page.text)
+    require(bool(bundles), "В странице нет собранного интерфейса. Выполните npm --prefix web run build.")
+    for bundle in bundles:
+        response = client.get(bundle)
+        response.raise_for_status()
+        require(bool(response.content) and "javascript" in response.headers.get("Content-Type", ""),
+                "Файл интерфейса недоступен или вместо JavaScript возвращается HTML.")
+
+
 def verify(base_url: str, with_model: bool = False, submit_demo_ticket: bool = False) -> dict:
     with httpx.Client(base_url=base_url, timeout=45) as client:
-        page = client.get("/")
-        page.raise_for_status()
-        require("MotorMind AI" in page.text and "text/html" in page.headers.get("Content-Type", ""), "Публичный адрес не показывает интерфейс MotorMind AI.")
+        verify_frontend(client)
         health = get_json(client, "/api/health")
         require(health.get("status") == "ok", "Стенд не готов. Проверьте каталог, индекс и заглушки.")
         if with_model:

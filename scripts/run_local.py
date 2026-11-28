@@ -28,6 +28,11 @@ def main() -> None:
         check=True,
     )
 
+    subprocess.run(
+        [sys.executable, "-m", "app.research", "build", "--if-needed"],
+        cwd=ROOT, check=True,
+    )
+
     applications = [
         ("mock_ml.app:app", prepared, "127.0.0.1", options.ml_port),
         ("mock_toir.app:app", prepared, "127.0.0.1", options.toir_port),

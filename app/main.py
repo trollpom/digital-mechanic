@@ -7,7 +7,7 @@ from typing import Literal
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.config import Settings
 from app.domain import (
@@ -16,6 +16,8 @@ from app.domain import (
     ConfirmRequest,
     ContextRequest,
     Diagnosis,
+    InspectionSelection,
+    ChecklistStepUpdate,
     Reference,
     TicketRequest,
     TicketResponse,
@@ -25,6 +27,11 @@ from app.store import BrowserContext, Draft, Store, StoreConflict
 
 
 logger = logging.getLogger(__name__)
+class FleetDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["pending", "ready", "next_service", "prohibited"]
+
+
 COOKIE_NAME = "motormind_session"
 ML_UNAVAILABLE = "Сервис диагностики недоступен. Проверьте соединение и повторите запрос."
 TOIR_UNKNOWN = "ТОиР мог принять заявку. Номер не подтверждён, повторная отправка заблокирована."
@@ -36,6 +43,9 @@ def create_app(
     mock_transport: httpx.AsyncBaseTransport | None = None,
     agent=None,
     knowledge=None,
+    web_research=None,
+    inspection_planner=None,
+    repair_planner=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
 
@@ -44,16 +54,30 @@ def create_app(
         from app.agent import Agent
         from app.deepseek import DeepSeek
         from app.knowledge import KnowledgeBase
+        from app.research import ResearchDatabase
+        from app.web_research import WebResearch
+        from app.checklist import InspectionPlanner
+        from app.fleet import FleetReports
+        from app.repair import RepairPlanner, RepairReports
 
         data = app.state
         data.catalog = Catalog.load(settings.vehicles_path, settings.fault_types_path)
         data.knowledge = knowledge if knowledge is not None else KnowledgeBase(settings.index_path, settings.manuals_dir)
         data.store = Store(settings.database_path)
+        data.research = ResearchDatabase(settings.research_path)
         async with (
             httpx.AsyncClient(timeout=settings.mock_timeout, transport=mock_transport) as mock_client,
             httpx.AsyncClient(timeout=settings.deepseek_timeout) as model_client,
         ):
             data.mock_client = mock_client
+            data.fleet_reports = FleetReports(settings, data.catalog, data.knowledge, mock_client)
+            web_provider = DeepSeek(api_key=settings.deepseek_api_key, base_url=settings.deepseek_base_url,
+                model=settings.deepseek_model, timeout_seconds=settings.deepseek_timeout, client=model_client) if settings.deepseek_api_key else None
+            data.web_research = web_research if web_research is not None else WebResearch(
+                provider=web_provider, client=model_client, api_key=settings.deepseek_api_key, base_url=settings.deepseek_base_url)
+            data.inspection_planner = inspection_planner if inspection_planner is not None else InspectionPlanner(data.knowledge, web_provider)
+            data.repair_planner = repair_planner if repair_planner is not None else RepairPlanner(data.knowledge, web_provider)
+            data.repair_reports = RepairReports(data.store)
             if agent is not None:
                 data.agent = agent
             else:
@@ -142,6 +166,7 @@ def create_app(
             "status": "ok" if all(checks.values()) else "degraded",
             **checks,
             "model_configured": bool(settings.deepseek_api_key) or agent is not None,
+            "research_ready": app.state.research.ready,
         }
 
     @app.get("/api/vehicles")
@@ -206,6 +231,8 @@ def create_app(
                 for reference in draft.payload.references
             ],
             "priority_reason": draft.priority_reason,
+            "selected_causes": draft.selected_causes,
+            "checklist": draft.checklist,
         }
 
     async def run_turn(
@@ -289,6 +316,193 @@ def create_app(
     @app.post("/api/chat")
     async def chat_route(payload: ChatRequest, request: Request, response: Response):
         return await run_turn(request, response, payload, payload.message, "chat")
+
+    def research_database():
+        if not app.state.research.ready:
+            raise HTTPException(503, "Дополнительная база причин временно недоступна. Поиск по руководствам остаётся доступен.")
+        return app.state.research
+
+    @app.get("/api/research/status")
+    def research_status():
+        if not app.state.research.ready:
+            return {"ready": False}
+        return app.state.research.summary()
+
+    @app.post("/api/research/search")
+    def research_search(payload: ChatRequest, request: Request, response: Response):
+        same_origin(request)
+        vehicle = require_pair(payload)
+        active_context(request, response, payload, allow_new=False)
+        result = research_database().search(vehicle["engine_model"], payload.message)
+        return {**result, "vehicle_id": payload.vehicle_id, "session_id": payload.session_id}
+
+    @app.post("/api/research/analyze")
+    def research_analyze(payload: ContextRequest, request: Request, response: Response):
+        same_origin(request)
+        vehicle = require_pair(payload)
+        context = active_context(request, response, payload, allow_new=False)
+        if context.diagnosis is None:
+            raise HTTPException(409, "Сначала получите результат диагностики для выбранной проверки.")
+        return research_database().analyze(vehicle["engine_model"], context.diagnosis)
+
+    @app.post("/api/research/web")
+    async def web_research_route(payload: ContextRequest, request: Request, response: Response):
+        return await run_web_research(payload, request, response)
+
+    async def run_web_research(payload: ContextRequest, request: Request, response: Response, excluded_causes=None):
+        same_origin(request)
+        vehicle = require_pair(payload)
+        context = active_context(request, response, payload, allow_new=False)
+        if context.diagnosis is None:
+            raise HTTPException(409, "Сначала получите результат диагностики для выбранной проверки.")
+        diagnosis = context.diagnosis.model_dump()
+        # Do not infer impossible assemblies from a synthetic fault label.
+        if app.state.research.ready:
+            local = app.state.research.analyze(vehicle["engine_model"], diagnosis)
+            if local["state"] == "not_applicable":
+                return {**local, "vehicle_id": payload.vehicle_id, "session_id": payload.session_id,
+                        "query": "", "google_url": "", "checked_at": None, "cached": False, "sources": []}
+        official = []
+        if diagnosis["status"] == "anomaly" and diagnosis["signal_quality"] != "bad":
+            query = (diagnosis.get("anomaly_title") or "") + " " + diagnosis.get("description", "")
+            official = [fragment["text"][:2200] for fragment in app.state.knowledge.search(vehicle["engine_model"], query, limit=3)]
+        if excluded_causes is None:
+            result = await app.state.web_research.analyze(vehicle["engine_model"], diagnosis, official)
+        else:
+            result = await app.state.web_research.analyze(vehicle["engine_model"], diagnosis, official, excluded_causes=excluded_causes)
+        current = active_context(request, response, payload, allow_new=False)
+        if current.revision != context.revision or current.diagnosis is None or current.diagnosis.model_dump() != diagnosis:
+            raise StoreConflict("Проверка изменилась во время интернет-поиска. Получите актуальный результат.")
+        return {**result, "vehicle_id": payload.vehicle_id, "session_id": payload.session_id}
+
+    @app.post("/api/inspection/explain")
+    async def explain_inspection(payload: ContextRequest, request: Request, response: Response):
+        from app.inspection import official_options
+        answer = await run_turn(request, response, payload, "Расшифровать результат проверки", "diagnose")
+        vehicle = require_pair(payload)
+        context = active_context(request, response, payload, allow_new=False)
+        if context.diagnosis is None or context.diagnosis.model_dump() != answer["diagnosis"]:
+            raise StoreConflict("Результат проверки изменился. Расшифруйте его заново.")
+        options, references, reason = official_options(vehicle["engine_model"], context.diagnosis, app.state.research, app.state.knowledge, answer["sources"])
+        batch = app.state.store.save_inspection_batch(context, "manual", options, references, reset=True)
+        return {**answer, "causes": batch["options"], "cause_reason": reason}
+
+    @app.post("/api/inspection/web")
+    async def additional_inspection(payload: ContextRequest, request: Request, response: Response):
+        from app.inspection import web_options
+        same_origin(request)
+        require_pair(payload)
+        context = active_context(request, response, payload, allow_new=False)
+        batches = app.state.store.inspection_batches(context)
+        if "manual" not in batches:
+            raise StoreConflict("Сначала расшифруйте результат проверки.")
+        if context.diagnosis is None or not context.diagnosis.ticket_eligible:
+            raise StoreConflict("По этой записи не требуется подбор причин. При плохой записи повторите проверку.")
+        result = await run_web_research(payload, request, response, excluded_causes=[item["label"] for item in batches["manual"]["options"]])
+        batch = app.state.store.save_inspection_batch(context, "web", web_options(result), [])
+        return {**result, "causes": batch["options"]}
+
+    @app.post("/api/inspection/draft")
+    async def selected_inspection_draft(payload: InspectionSelection, request: Request, response: Response):
+        from app.inspection import selected_ticket
+        same_origin(request)
+        vehicle = require_pair(payload)
+        context = active_context(request, response, payload, allow_new=False)
+        selected, references = app.state.store.selected_inspection_options(context, payload.choice_ids)
+        checklist = await app.state.inspection_planner.plan(vehicle["engine_model"], selected)
+        ticket, reason = selected_ticket(context, vehicle["engine_model"], selected, references, app.state.knowledge, checklist)
+        # save_draft atomically rechecks the original selection/diagnosis after the await.
+        record = app.state.store.save_draft(context, ticket, reason, selected_causes=selected, checklist=checklist)
+        if record.state != "ready":
+            raise StoreConflict("Для этой проверки заявка уже создана или отправляется. Посмотрите список заявок.")
+        return draft_json(record)
+
+    def checklist_owner(request: Request) -> str:
+        context = app.state.store.get_context(request.cookies.get(COOKIE_NAME))
+        if context is None:
+            raise HTTPException(404, "Запись не найдена в этом браузере.")
+        return context.browser_id
+
+    @app.get("/api/checklists")
+    def checklist_list(request: Request):
+        context = app.state.store.get_context(request.cookies.get(COOKIE_NAME))
+        return {"checklists": app.state.store.list_checklists(context.browser_id) if context else []}
+
+    @app.get("/api/checklists/{draft_id}")
+    def checklist_detail(draft_id: str, request: Request, version: int | None = None):
+        return app.state.store.get_checklist(checklist_owner(request), draft_id, version)
+
+    @app.patch("/api/checklists/{draft_id}/steps/{step_id}")
+    def checklist_update(draft_id: str, step_id: str, payload: ChecklistStepUpdate, request: Request):
+        same_origin(request)
+        return app.state.store.set_checklist_step(checklist_owner(request), draft_id, payload.version, step_id, payload.completed)
+
+    @app.post("/api/fleet/reports")
+    async def fleet_run(request: Request, response: Response):
+        same_origin(request)
+        context = app.state.store.get_context(request.cookies.get(COOKIE_NAME))
+        if context is None:
+            vehicles = catalog().vehicles
+            first = next((v for v in vehicles if v["sessions"]), None)
+            if first is None:
+                raise HTTPException(409, "В автопарке нет записей проверок.")
+            latest = max(first["sessions"], key=lambda item: item["checked_at"])
+            context = app.state.store.select_context(None, first["vehicle_id"], latest["session_id"])
+            set_cookie(response, context)
+        return await app.state.fleet_reports.run(context.browser_id)
+
+    @app.get("/api/fleet/reports")
+    def fleet_list(request: Request):
+        context = app.state.store.get_context(request.cookies.get(COOKIE_NAME))
+        return {"reports": app.state.fleet_reports.list(context.browser_id) if context else []}
+
+    @app.get("/api/fleet/reports/{report_id}")
+    def fleet_detail(report_id: str, request: Request):
+        return app.state.fleet_reports.get(checklist_owner(request), report_id)
+
+    @app.get("/api/fleet/reports/{report_id}/download")
+    def fleet_download(report_id: str, request: Request):
+        from app.fleet import render_report
+        report = app.state.fleet_reports.get(checklist_owner(request), report_id)
+        return Response(content=render_report(report), media_type="text/html; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="fleet-report-{report_id}.html"'})
+
+    @app.patch("/api/fleet/reports/{report_id}/vehicles/{vehicle_id}")
+    def fleet_decision(report_id: str, vehicle_id: str, payload: FleetDecision, request: Request):
+        same_origin(request)
+        return app.state.fleet_reports.update_decision(checklist_owner(request), report_id, vehicle_id, payload.decision)
+
+    @app.post("/api/repair/reports")
+    async def repair_recommendations(payload: InspectionSelection, request: Request, response: Response):
+        same_origin(request)
+        vehicle = require_pair(payload)
+        context = active_context(request, response, payload, allow_new=False)
+        if context.diagnosis is None or not context.diagnosis.ticket_eligible:
+            raise StoreConflict("Ремонт планируется после пригодной проверки с отклонением. При плохой записи повторите проверку.")
+        selected, _ = app.state.store.selected_inspection_options(context, payload.choice_ids)
+        try:
+            async with asyncio.timeout(55):
+                plans = await app.state.repair_planner.plan(vehicle["engine_model"], context.diagnosis, selected)
+        except TimeoutError as exc:
+            raise HTTPException(504, "Подготовка ремонта заняла слишком много времени. Повторите с меньшим числом причин.") from exc
+        origin = settings.public_pdf_origin or str(request.base_url).rstrip("/")
+        return app.state.repair_reports.save(context, vehicle, selected, plans, origin)
+
+    @app.get("/api/repair/reports/{report_id}")
+    def repair_report(report_id: str, request: Request):
+        return app.state.repair_reports.get(checklist_owner(request), report_id)
+
+    @app.get("/api/repair/reports/{report_id}/pdf")
+    def repair_pdf(report_id: str, request: Request):
+        from app.repair_pdf import render_repair_pdf
+        report = app.state.repair_reports.get(checklist_owner(request), report_id)
+        try:
+            content = render_repair_pdf(report, app.state.knowledge)
+        except (ValueError, RuntimeError, OSError) as exc:
+            logger.warning("Repair PDF unavailable: %s", exc)
+            raise HTTPException(503, "PDF пока недоступен. Рекомендации сохранены; попробуйте скачать позже.") from exc
+        return Response(content=content, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="repair-report-{report_id}.pdf"'})
 
     @app.post("/api/tickets/draft")
     async def prepare_route(payload: ContextRequest, request: Request, response: Response):

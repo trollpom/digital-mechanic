@@ -221,3 +221,99 @@ def test_provider_failure_preserves_diagnosis_and_missing_index_state():
     assert result.mode == "search_unavailable"
     assert "Модель отметила отклонение" in result.text and "Поиск по руководствам сейчас недоступен" in result.text
     assert result.trace == ["provider_unavailable", "get_diagnosis", "search_manuals"]
+
+
+def test_draft_recognizes_irregular_rocker_plural():
+    quote = "Проверить крепление стоек оси коромысел."
+    class RockerKnowledge(Knowledge):
+        def search(self, engine_model, query, limit):
+            hits = super().search(engine_model, query, limit)
+            hits[0]["text"] += chr(10) + quote
+            return hits
+    result, _, _, _ = invoke([
+        [tool("search_manuals", {"query": "крепление коромысел"})],
+        [tool("prepare_draft", {"operations": [{
+            "action": "check", "subject": "крепление стоек оси коромысел",
+            "source_id": SOURCE_ID, "quote": quote,
+        }], "spare_parts": []})],
+    ], intent="draft", diagnosis=DIAGNOSIS, can_draft=True, knowledge=RockerKnowledge())
+    assert result.draft is not None
+    assert result.draft.operations == ["Проверить крепление стоек оси коромысел"]
+
+
+def test_draft_feedback_corrects_subject_without_weakening_quote_checks():
+    item = {"action": "check", "subject": "тепловой зазор в приводе клапанов первого цилиндра",
+            "source_id": SOURCE_ID, "quote": PROCEDURE}
+    corrected = {**item, "subject": "зазор в приводе клапанов первого цилиндра"}
+    result, requests, _, _ = invoke([
+        [tool("search_manuals", {"query": "проверка клапанного механизма"})],
+        [tool("prepare_draft", {"operations": [item], "spare_parts": []})],
+        [tool("prepare_draft", {"operations": [corrected], "spare_parts": []})],
+    ], intent="draft", diagnosis=DIAGNOSIS, can_draft=True)
+    assert result.draft is not None
+    feedback = json.loads(requests[2]["messages"][-1]["content"])
+    assert "subject" in feedback["requirements"][0]["problem"]
+
+
+def test_uncitable_draft_is_distinct_from_provider_outage():
+    invalid = {"action": "check", "subject": "зазор клапанов",
+               "source_id": SOURCE_ID, "quote": "Проверить зазор клапанов несуществующим прибором."}
+    failure = [tool("prepare_draft", {"operations": [invalid], "spare_parts": []})]
+    result, _, _, _ = invoke([
+        [tool("search_manuals", {"query": "проверка клапанов"})],
+        failure, failure, failure,
+    ], intent="draft", diagnosis=DIAGNOSIS, can_draft=True)
+    assert result.mode == "grounding_failed"
+    assert result.draft is None
+    assert "проверку оснований" in result.text
+    assert "Модель сейчас недоступна" not in result.text
+
+
+def test_real_provider_failure_during_draft_keeps_outage_state():
+    result, _, _, _ = invoke([503], intent="draft", diagnosis=DIAGNOSIS, can_draft=True)
+    assert result.mode == "provider_unavailable"
+    assert result.draft is None
+
+
+@pytest.mark.parametrize("operations", [None, {}, "check", [{
+    "action": [], "subject": "зазор в приводе клапанов первого цилиндра",
+    "source_id": SOURCE_ID, "quote": PROCEDURE,
+}]])
+def test_draft_feedback_handles_malformed_model_arguments(operations):
+    result, _, _, _ = invoke([
+        [tool("search_manuals", {"query": "проверка клапанов"})],
+        [tool("prepare_draft", {"operations": operations, "spare_parts": []})],
+        [tool("answer", {"claims": []})],
+    ], intent="draft", diagnosis=DIAGNOSIS, can_draft=True)
+    assert result.draft is None
+    assert result.mode == "no_evidence"
+
+
+def test_mixed_valid_and_fabricated_claims_require_correction_before_answer():
+    condition = {"kind": "check", "source_id": SOURCE_ID, "quote": PROCEDURE}
+    wrong = {"kind": "finding", "source_id": SOURCE_ID, "quote": SPECIFICATION.replace("0,50", "0,80")}
+    correct = {**wrong, "quote": SPECIFICATION}
+    result, requests, _, _ = invoke([
+        [tool("search_manuals", {"query": "зазор выпускных клапанов"})],
+        [tool("answer", {"claims": [wrong, condition]})],
+        [tool("answer", {"claims": [correct, condition]})],
+    ])
+    assert len(requests) == 3
+    assert SPECIFICATION in result.text and PROCEDURE in result.text
+    assert "0,80" not in result.text
+    feedback = json.loads(requests[2]["messages"][-1]["content"])
+    assert feedback["requirements"][0]["claim"] == 1
+    assert result.trace == ["search_manuals", "answer"]
+
+
+def test_unrepaired_partial_answer_does_not_silently_drop_requested_norm():
+    result, requests, _, _ = invoke([
+        [tool("search_manuals", {"query": "зазор выпускных клапанов"})],
+        [tool("answer", {"claims": [
+            {"kind": "finding", "source_id": SOURCE_ID, "quote": SPECIFICATION.replace("0,50", "0,80")},
+            {"kind": "check", "source_id": SOURCE_ID, "quote": PROCEDURE},
+        ]})],
+        [tool("answer", {"claims": []})],
+    ])
+    assert len(requests) == 3 and result.mode == "no_evidence"
+    assert result.sources == [] and PROCEDURE not in result.text and "0,80" not in result.text
